@@ -30,18 +30,6 @@ function resolveApiUrl(endpoint) {
   return url.href;
 }
 
-export function apiMediaUrl(value) {
-  if (!value) return '';
-  try {
-    const media = new URL(value, API_URL);
-    if (!media.pathname.startsWith('/api/property-media/')) return value;
-    const apiOrigin = new URL(API_URL, window.location.origin).origin;
-    return new URL(`${media.pathname}${media.search}${media.hash}`, apiOrigin).href;
-  } catch {
-    return value;
-  }
-}
-
 async function parseResponse(response) {
   if (response.ok) {
     if (response.status === 204) return null;

@@ -1,9 +1,9 @@
 import { useApp } from '../AppContext';
-import { apiMediaUrl } from '../api';
+import PropertyPhoto from './PropertyPhoto';
 
 function PropertyCard({ property, onFavorite, onRequest }) {
   const { navigate } = useApp();
-  const image = apiMediaUrl(property.media?.find((item) => item.media_type === 'image')?.url);
+  const image = property.media?.find((item) => item.media_type === 'image');
   return (
     <article className="property-card">
       <button
@@ -12,7 +12,7 @@ function PropertyCard({ property, onFavorite, onRequest }) {
         type="button"
         aria-label={`View ${property.title}`}
       >
-        {image && <img src={image} alt="" aria-hidden="true" />}
+        {image && <PropertyPhoto photo={image} alt="" aria-hidden="true" />}
         {!image && <span>{property.property_type}</span>}
         <span className="type-pill">{property.property_type}</span>
         {property.status === 'sold' && <span className="sold-pill">SOLD</span>}
