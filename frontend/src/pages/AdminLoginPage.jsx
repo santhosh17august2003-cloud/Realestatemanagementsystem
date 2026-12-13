@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../AppContext';
+import VoiceLoginGate from '../components/VoiceLoginGate';
 import './AdminLoginPage.css';
 
 function AdminLoginPage({ onAdminLogin, registrationFlow = false }) {
@@ -32,6 +33,7 @@ function AdminLoginPage({ onAdminLogin, registrationFlow = false }) {
           : 'Review property submissions, manage booking requests, and keep the marketplace moving.'}</p>
       </section>
 
+      <VoiceLoginGate label="admin login" username={credentials.username} onUsernameChange={(event) => setCredentials({ ...credentials, username: event.target.value })}>
       <form className="admin-login-form" onSubmit={submit}>
         <div>
           <p className="admin-login-eyebrow">ADMIN PORTAL</p>
@@ -39,16 +41,7 @@ function AdminLoginPage({ onAdminLogin, registrationFlow = false }) {
           <p className="admin-login-help">Sign in with your administrator username and password.</p>
         </div>
         {error && <div className="admin-login-error" role="alert">{error}</div>}
-        <label>
-          Username
-          <input
-            required
-            autoComplete="username"
-            name="username"
-            value={credentials.username}
-            onChange={(event) => setCredentials({ ...credentials, username: event.target.value })}
-          />
-        </label>
+        <input type="hidden" name="username" value={credentials.username} />
         <label>
           Password
           <input
@@ -77,6 +70,7 @@ function AdminLoginPage({ onAdminLogin, registrationFlow = false }) {
           Back to property listings
         </button>
       </form>
+      </VoiceLoginGate>
     </section>
   );
 }

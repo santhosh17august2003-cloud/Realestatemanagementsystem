@@ -172,6 +172,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'password_reset': '5/hour',
         'password_reset_confirm': '10/hour',
+        'admin_voice_phrase_check': '20/hour',
     },
 }
 

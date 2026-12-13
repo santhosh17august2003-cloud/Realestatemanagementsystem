@@ -92,6 +92,26 @@ button { cursor: pointer; }
 .property-card-actions { display: flex; gap: 6px; }
 .cart-request-button { padding: 8px 12px; border: 1px solid #245543; border-radius: 6px; background: transparent; color: #245543; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; }
 .cart-request-button:hover { background: #e6eee8; }
+.voice-gate { display: grid; align-content: center; gap: 12px; min-height: 300px; padding: 30px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); box-shadow: 0 18px 55px rgb(34 55 43 / 7%); }
+.voice-gate-eyebrow { margin: 0; color: #59685f; font-size: 10px; font-weight: 700; letter-spacing: 1.5px; }
+.voice-gate h3 { margin: 0; color: var(--ink); font: 500 25px 'Playfair Display', Georgia, serif; }
+.voice-gate-copy, .voice-gate-note, .voice-gate-message { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.voice-username-field { display: grid; gap: 7px; color: #435449; font-size: 11px; font-weight: 700; }
+.voice-username-field input { width: 100%; min-height: 43px; padding: 10px 12px; border: 1px solid #c7d1c8; border-radius: 5px; background: #f8f9f6; color: var(--ink); font: inherit; font-size: 12px; }
+.voice-gate-note { font-size: 10px; }
+.voice-gate-open { display: grid; gap: 10px; }
+.voice-lock-button { justify-self: center; }
+.voice-settings-page { max-width: 760px; margin: 0 auto; padding: 52px 0 80px; }
+.voice-settings-page h1 { margin: 0 0 8px; color: var(--ink); font: 500 38px 'Playfair Display', Georgia, serif; }
+.voice-settings-page > .muted { margin: 0 0 24px; font-size: 13px; }
+.voice-settings-card { display: grid; gap: 13px; margin-bottom: 18px; padding: 28px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); box-shadow: 0 12px 35px rgba(25,42,30,.07); }
+.voice-settings-card h2 { margin: 0; font: 500 25px 'Playfair Display', Georgia, serif; }
+.voice-settings-card > p:not(.voice-gate-note) { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.voice-settings-status { justify-self: start; padding: 6px 10px; border-radius: 20px; background: #fff0d9; color: #8a5a13; font-size: 10px; font-weight: 700; }
+.voice-settings-status.is-set { background: #e3f1e8; color: #245543; }
+.voice-settings-message { margin: 0; color: #245543; font-size: 12px; }
+.voice-settings-message.is-error { color: #843c33; }
+.voice-remove-button { justify-self: start; color: #843c33; }
 .empty-state { text-align: center; padding: 65px 20px; border: 1px dashed #bac7ba; border-radius: 7px; background: rgba(240,243,237,.78); }
 .empty-icon { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #d8e2d6; color: var(--green); font-size: 22px; }
 .empty-state h3 { margin: 14px 0 5px; font: 500 22px 'Playfair Display', Georgia, serif; }

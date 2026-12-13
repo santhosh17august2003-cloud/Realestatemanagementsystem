@@ -17,6 +17,7 @@ import RegisterPage from './pages/RegisterPage';
 import SellerDashboard from './pages/SellerDashboard';
 import SellerPremiumPage from './pages/SellerPremiumPage';
 import PropertyForm from './components/PropertyForm';
+import VoicePhraseSettings from './pages/VoicePhraseSettings';
 
 function App() {
   const [path, setPath] = useState(window.location.pathname);
@@ -96,6 +97,12 @@ function App() {
     page = <PasswordResetConfirmPage />;
   } else if (authLoading) {
     page = <p className="notice">Checking your session...</p>;
+  } else if (path === '/account/voice') {
+    page = user?.role === 'admin'
+      ? <VoicePhraseSettings />
+      : user
+        ? <p className="notice">Voice phrase setup is available to administrators only.</p>
+        : <AdminLoginPage onAdminLogin={signInAsAdmin} />;
   } else if (path === '/admin-login') {
     page = user?.role === 'admin'
       ? <AdminDashboard />
@@ -157,6 +164,7 @@ function App() {
             <button type="button" onClick={() => navigate('/')}>Explore</button>
             <button className="nav-admin" type="button" onClick={() => navigate('/admin-login')}>Admin</button>
             {user && <button type="button" onClick={() => navigate('/dashboard')}>{user.role === 'buyer' ? 'Bookings' : user.role === 'seller' ? 'Seller workspace' : 'Dashboard'}</button>}
+            {user?.role === 'admin' && <button type="button" onClick={() => navigate('/account/voice')}>Voice phrase</button>}
             {!user ? (
               <>
                 <button type="button" onClick={() => navigate('/login')}>Log in</button>

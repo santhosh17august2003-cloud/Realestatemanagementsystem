@@ -7,6 +7,7 @@ from django.contrib.auth.tokens import default_token_generator
 from django.db.models import Prefetch, Q
 from django.db import transaction
 from django.core.mail import send_mail
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils.encoding import force_bytes
@@ -19,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import (
+    AdminVoicePhrase,
     AuditLog,
     Booking,
     Commission,
@@ -66,6 +68,62 @@ def property_media_prefetch(lookup='media'):
         queryset=PropertyMedia.objects.defer('blob'),
         to_attr='media_metadata',
     )
+
+
+def admin_voice_phrase_hash(phrase):
+    normalized = ' '.join(''.join(
+        character.lower() if character.isalnum() else ' '
+        for character in str(phrase)
+    ).split())
+    return salted_hmac(
+        'realestate.admin_voice_phrase',
+        normalized,
+        algorithm='sha256',
+    ).hexdigest()
+
+
+class AdminVoicePhraseSetupView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        return Response({'configured': AdminVoicePhrase.objects.filter(user=request.user).exists()})
+
+    def post(self, request):
+        phrase = str(request.data.get('phrase', '')).strip()
+        if len(phrase) < 3 or len(phrase) > 200:
+            raise ValidationError({'phrase': 'Speak a phrase between 3 and 200 characters.'})
+        AdminVoicePhrase.objects.update_or_create(
+            user=request.user,
+            defaults={'phrase_hash': admin_voice_phrase_hash(phrase)},
+        )
+        return Response({'detail': 'Your admin voice phrase has been saved.'})
+
+    def delete(self, request):
+        AdminVoicePhrase.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AdminVoicePhraseCheckView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_scope = 'admin_voice_phrase_check'
+
+    def post(self, request):
+        username = str(request.data.get('username', '')).strip()
+        phrase = str(request.data.get('phrase', '')).strip()
+        User = get_user_model()
+        user = User.objects.filter(
+            username__iexact=username,
+            is_active=True,
+            is_staff=True,
+        ).first() if username else None
+        saved = AdminVoicePhrase.objects.filter(user=user).first() if user else None
+        if not saved:
+            return Response({'configured': False, 'matched': False})
+        matched = bool(phrase) and constant_time_compare(
+            saved.phrase_hash,
+            admin_voice_phrase_hash(phrase),
+        )
+        return Response({'configured': True, 'matched': matched})
 
 
 class RegisterView(generics.CreateAPIView):

@@ -44,6 +44,19 @@ class Profile(models.Model):
         return f'{self.user.username} ({self.role})'
 
 
+class AdminVoicePhrase(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='admin_voice_phrase',
+    )
+    phrase_hash = models.CharField(max_length=64)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Voice phrase for {self.user.username}'
+
+
 class Property(models.Model):
     class PropertyType(models.TextChoices):
         LAND = 'land', 'Land'
