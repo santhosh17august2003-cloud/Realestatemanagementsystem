@@ -76,6 +76,7 @@ button { cursor: pointer; }
 .property-card { border: 1px solid #cbd4ca; border-radius: 7px; background: var(--paper); overflow: hidden; transition: transform .2s, box-shadow .2s; }
 .property-card:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
 .property-image { width: 100%; height: 218px; border: 0; background: linear-gradient(140deg, #cbd6c9, #a9b8a8); background-size: cover; background-position: center; display: grid; place-items: center; color: rgba(31,63,45,.62); font-family: 'Playfair Display', Georgia, serif; font-size: 25px; position: relative; }
+.property-image > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .type-pill { position: absolute; left: 13px; top: 13px; padding: 6px 10px; border-radius: 3px; text-transform: capitalize; letter-spacing: .3px; background: rgba(241,244,238,.97); color: #3d5145; font: 600 10px 'DM Sans', sans-serif; }
 .sold-pill { position: absolute; right: 13px; top: 13px; padding: 6px 10px; border-radius: 3px; background: #8d4036; color: #fff; font: 700 10px 'DM Sans', sans-serif; letter-spacing: .5px; }
 .property-card-body { padding: 18px 18px 15px; }

@@ -1,4 +1,7 @@
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api';
+const isLocalDevelopment = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const API_URL = process.env.REACT_APP_API_URL || (
+  isLocalDevelopment ? 'http://localhost:8000/api' : `${window.location.origin}/api`
+);
 const ACCESS_KEY = 'haven_access';
 const REFRESH_KEY = 'haven_refresh';
 
@@ -25,6 +28,18 @@ function resolveApiUrl(endpoint) {
     throw new Error('Media URL does not match the configured API host.');
   }
   return url.href;
+}
+
+export function apiMediaUrl(value) {
+  if (!value) return '';
+  try {
+    const media = new URL(value, API_URL);
+    if (!media.pathname.startsWith('/api/property-media/')) return value;
+    const apiOrigin = new URL(API_URL, window.location.origin).origin;
+    return new URL(`${media.pathname}${media.search}${media.hash}`, apiOrigin).href;
+  } catch {
+    return value;
+  }
 }
 
 async function parseResponse(response) {
