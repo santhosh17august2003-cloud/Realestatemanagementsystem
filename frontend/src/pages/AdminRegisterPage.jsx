@@ -23,7 +23,7 @@ function AdminRegisterPage() {
     setSaving(true);
     try {
       const admin = await api('/admin/users/', { method: 'POST', body: form });
-      setCreated(`Administrator account "${admin.username}" was created.`);
+      setCreated(`Administrator account "${admin.username}" was created and can sign in through Admin.`);
       setForm({ username: '', email: '', first_name: '', last_name: '', password: '' });
     } catch (requestError) {
       setError(requestError.message);

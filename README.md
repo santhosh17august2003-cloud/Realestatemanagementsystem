@@ -61,9 +61,9 @@ The frontend runs at `http://localhost:3000` and uses `http://localhost:8000/api
 
 ## Roles and workflow
 
-- **Buyer:** browse approved listings, see sold listings marked as SOLD, save available properties to a watchlist, submit viewing requests, and follow request status.
-- **Seller:** create/edit/manage only their own listings and attach photos/documents. Each listing receives an immutable `HAVEN001`-style property code automatically. New and edited listings return to Pending until reviewed. Sellers can mark their approved listings as sold; sold listings cannot be edited or deleted. Sellers can only see buyer contact information for approved requests on their own listings.
-- **Admin:** sign in with an administrator account, review property submissions and buyer requests, view approved listings in a separate table, and receive in-app notifications. Approval/rejection updates the relevant dashboard and notifies the affected users.
+- **Buyer:** browse and search listings, filter by budget, property type, bedrooms, and area, see sold listings marked as SOLD, save available properties to a watchlist, submit viewing requests, and follow request status.
+- **Seller:** before listing, upload a PNG/JPG signature for the generated commission agreement. Listings stay blocked until an administrator accepts the bond. The signed PDF is then available in the seller dashboard. On a Haven-facilitated sale, the accepted commission percentage is added to the seller's agreed amount for the buyer total; the seller receives the full agreed amount and the commission is tracked separately. New agreements default to 1%. Seller payment status is notified in English in-app and by email when email delivery is configured.
+- **Admin:** review and download signed seller commission bonds, accept or reject them, then review property submissions and buyer requests. Sale confirmation records commission and net proceeds. Accepted bonds generate a commission/payment-status reminder every two days until the commission and seller payout are settled.
 
 Passwords are stored using Django's password hashing. API access uses short-lived JWT access tokens and refresh tokens. The frontend keeps tokens in the browser's session storage. Role checks and object ownership are enforced by the API, not only by frontend navigation.
 
@@ -73,15 +73,18 @@ Passwords are stored using Django's password hashing. API access uses short-live
 - `POST /api/admin/users/` (authenticated admins only)
 - `POST /api/auth/password-reset/`, `POST /api/auth/password-reset/confirm/`
 - `GET /api/properties/` (public approved and sold listings); seller-owned property CRUD at `/api/properties/`, `/api/properties/mine/`
-- `POST /api/properties/{id}/mark-sold/` (listing owner only; approved listings only)
+- `POST /api/properties/{id}/mark-sold/` (listing owner or admin; requires an approved buyer request and the final `sale_amount` in INR)
 - `GET /api/property-media/{id}/content/` (approved/sold images publicly; documents only to the listing seller or admin)
 - Admin property review: `POST /api/properties/{id}/review/` with `status: approved|rejected`
 - Buyer watchlist: `/api/favorites/`
 - Buyer requests: `/api/bookings/`; admin review: `POST /api/bookings/{id}/review/`
 - User-specific notifications: `/api/notifications/`, mark read with `POST /api/notifications/{id}/read/`
+- Seller commission bond: `GET/POST /api/seller/bond/`; admin register/review/download at `/api/admin/seller-bonds/` and `/api/admin/seller-bonds/{id}/...`
 
 Property files accept JPG, JPEG, PNG, WebP images and PDF, DOC, DOCX documents, up to 10 MB per file.
 Files are returned through permission-checked API URLs; the previous public development `/media/` route is no longer used.
+
+The default seller commission rate is 1% for newly signed seller bonds. Each signed bond keeps its own agreed rate; changing the default does not rewrite existing signed terms. Buyer contact details unlock after an administrator approves a buyer request; no buyer Razorpay premium is charged. The buyer-facing price includes the seller's bond commission, while the seller's original agreed amount is tracked as net proceeds. The Django backend starts a bond reminder scheduler with the server process. It checks every 15 minutes by default and sends only when a bond's saved two-day due time has arrived. Configure `BOND_REMINDER_SCHEDULER_ENABLED=false` to disable it or set `BOND_REMINDER_CHECK_INTERVAL_SECONDS` to change the polling interval. The management command `python manage.py send_bond_reminders` remains available for a manual run. Sold listings are archived from customer pages after seven days. After deployment, configure a daily Hostinger hPanel Cron Job to run `python manage.py archive_old_sold_properties` from the backend directory. Cancelling a sale archives the listing immediately and waives its unsettled commission and payout; the accounting record remains available to admins. Email messages use Django's configured email backend; the default development backend prints messages to the backend console.
 
 ## Checks
 

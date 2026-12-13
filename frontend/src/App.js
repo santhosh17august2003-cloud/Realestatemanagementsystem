@@ -6,6 +6,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import AdminLoginPage from './pages/AdminLoginPage';
 import AdminRegisterPage from './pages/AdminRegisterPage';
 import AdminApprovedPropertiesPage from './pages/AdminApprovedPropertiesPage';
+import AdminSoldPropertiesPage from './pages/AdminSoldPropertiesPage';
 import BuyerDashboard from './pages/BuyerDashboard';
 import LoginPage from './pages/LoginPage';
 import MarketplacePage from './pages/MarketplacePage';
@@ -14,6 +15,7 @@ import PasswordResetRequestPage from './pages/PasswordResetRequestPage';
 import PropertyDetailPage from './pages/PropertyDetailPage';
 import RegisterPage from './pages/RegisterPage';
 import SellerDashboard from './pages/SellerDashboard';
+import SellerPremiumPage from './pages/SellerPremiumPage';
 import PropertyForm from './components/PropertyForm';
 
 function App() {
@@ -39,8 +41,9 @@ function App() {
   }, []);
 
   const navigate = (nextPath) => {
-    window.history.pushState({}, '', nextPath);
-    setPath(nextPath);
+    const nextUrl = new URL(nextPath, window.location.origin);
+    window.history.pushState({}, '', nextUrl);
+    setPath(nextUrl.pathname);
     window.scrollTo(0, 0);
   };
 
@@ -68,7 +71,7 @@ function App() {
   const signIn = async (credentials) => {
     const currentUser = await authenticate(credentials);
     setUser(currentUser);
-    navigate('/dashboard');
+    navigate('/');
   };
 
   const signInAsAdmin = async (credentials) => {
@@ -112,6 +115,12 @@ function App() {
       : user
         ? <p className="notice">Only administrators can view approved properties.</p>
         : <AdminLoginPage onAdminLogin={signInAsAdmin} />;
+  } else if (path === '/admin/sold-properties') {
+    page = user?.role === 'admin'
+      ? <AdminSoldPropertiesPage />
+      : user
+        ? <p className="notice">Only administrators can view sold properties.</p>
+        : <AdminLoginPage onAdminLogin={signInAsAdmin} />;
   } else if (path === '/dashboard' || path === '/watchlist' || path === '/bookings') {
     if (!user) {
       page = <LoginPage onLogin={signIn} />;
@@ -122,6 +131,10 @@ function App() {
     } else {
       page = <BuyerDashboard />;
     }
+  } else if (path === '/seller/premium' || path === '/seller/payments') {
+    page = !user ? <LoginPage onLogin={signIn} /> : user.role === 'seller'
+      ? <SellerPremiumPage />
+      : <p className="notice">Seller plans and payments are available to seller accounts.</p>;
   } else if (path === '/seller/new' || path.startsWith('/seller/edit/')) {
     page = !user ? <LoginPage onLogin={signIn} /> : user.role === 'seller'
       ? <PropertyForm propertyId={path.startsWith('/seller/edit/') ? path.split('/').pop() : null} />
@@ -143,7 +156,7 @@ function App() {
           <nav className="top-nav" aria-label="Main navigation">
             <button type="button" onClick={() => navigate('/')}>Explore</button>
             <button className="nav-admin" type="button" onClick={() => navigate('/admin-login')}>Admin</button>
-            {user && <button type="button" onClick={() => navigate('/dashboard')}>Dashboard</button>}
+            {user && <button type="button" onClick={() => navigate('/dashboard')}>{user.role === 'buyer' ? 'Bookings' : user.role === 'seller' ? 'Seller workspace' : 'Dashboard'}</button>}
             {!user ? (
               <>
                 <button type="button" onClick={() => navigate('/login')}>Log in</button>

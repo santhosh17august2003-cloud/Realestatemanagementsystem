@@ -193,3 +193,19 @@ EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'true').lower() == 'true'
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@localhost')
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000').rstrip('/')
+RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
+RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
+RAZORPAY_TEST_MODE = os.environ.get('RAZORPAY_TEST_MODE', 'true').lower() == 'true'
+REQUIRE_LISTING_PAYMENT = os.environ.get('REQUIRE_LISTING_PAYMENT', 'false').lower() == 'true'
+REQUIRE_VERIFIED_SELLER = os.environ.get('REQUIRE_VERIFIED_SELLER', 'true').lower() == 'true'
+MARKETPLACE_COMMISSION_RATE_PERCENT = os.environ.get(
+    'MARKETPLACE_COMMISSION_RATE_PERCENT',
+    '1.00',
+)
+BOND_REMINDER_SCHEDULER_ENABLED = os.environ.get(
+    'BOND_REMINDER_SCHEDULER_ENABLED',
+    'true',
+).lower() == 'true'
+BOND_REMINDER_CHECK_INTERVAL_SECONDS = int(
+    os.environ.get('BOND_REMINDER_CHECK_INTERVAL_SECONDS', '900')
+)

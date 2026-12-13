@@ -5,7 +5,7 @@
   align-items: center;
   gap: clamp(35px, 8vw, 110px);
   padding: 55px clamp(15px, 5vw, 70px);
-  color: #20342c;
+  color: var(--ink);
   font-family: "Segoe UI", Arial, sans-serif;
 }
 
@@ -27,7 +27,7 @@
 
 .admin-login-eyebrow {
   margin: 0 0 11px;
-  color: #718078;
+  color: #59685f;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.65px;
@@ -35,7 +35,7 @@
 
 .admin-login-intro h1 {
   margin: 0;
-  color: #20342c;
+  color: var(--ink);
   font: 500 clamp(42px, 5vw, 60px)/1.08 Georgia, "Times New Roman", serif;
   letter-spacing: -1px;
 }
@@ -43,7 +43,7 @@
 .admin-login-intro > p:not(.admin-login-eyebrow) {
   max-width: 400px;
   margin: 19px 0 27px;
-  color: #718078;
+  color: #59685f;
   font-size: 13px;
   line-height: 1.8;
 }
@@ -54,7 +54,7 @@
   max-width: 390px;
   padding: 15px 17px;
   border-left: 3px solid #8da794;
-  background: #edf2eb;
+  background: #dce5da;
   font-size: 11px;
   line-height: 1.6;
 }
@@ -64,7 +64,7 @@
 }
 
 .admin-login-note span {
-  color: #69786f;
+  color: #4f5f55;
 }
 
 .admin-login-note code {
@@ -76,21 +76,21 @@
   display: grid;
   gap: 17px;
   padding: 34px;
-  border: 1px solid #e2e8e2;
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: #fff;
+  background: var(--paper);
   box-shadow: 0 18px 55px rgb(34 55 43 / 7%);
 }
 
 .admin-login-form h2 {
   margin: 0;
-  color: #20342c;
+  color: var(--ink);
   font: 500 29px Georgia, "Times New Roman", serif;
 }
 
 .admin-login-help {
   margin: 8px 0 0;
-  color: #77827b;
+  color: #59675e;
   font-size: 11px;
   line-height: 1.6;
 }
@@ -98,7 +98,7 @@
 .admin-login-form label {
   display: grid;
   gap: 7px;
-  color: #526258;
+  color: #435449;
   font-size: 11px;
   font-weight: 700;
 }
@@ -107,25 +107,26 @@
   width: 100%;
   min-height: 43px;
   padding: 10px 12px;
-  border: 1px solid #dce4dd;
+  border: 1px solid #c7d1c8;
   border-radius: 5px;
   outline: none;
-  color: #20342c;
+  background: #f8f9f6;
+  color: var(--ink);
   font: inherit;
   font-size: 12px;
 }
 
 .admin-login-form input:focus {
-  border-color: #8da794;
+  border-color: #7b9683;
   box-shadow: 0 0 0 3px rgb(40 87 68 / 8%);
 }
 
 .admin-login-error {
   padding: 11px 12px;
-  border: 1px solid #f0d7d2;
+  border: 1px solid #dfbeb7;
   border-radius: 5px;
-  background: #fff3f0;
-  color: #8d4036;
+  background: #f1dfdb;
+  color: #843c33;
   font-size: 11px;
 }
 

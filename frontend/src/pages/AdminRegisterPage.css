@@ -2,7 +2,7 @@
   width: min(720px, 100%);
   margin: 0 auto;
   padding: 38px 0 76px;
-  color: #20342c;
+  color: var(--ink);
   font-family: "Segoe UI", Arial, sans-serif;
 }
 
@@ -23,7 +23,7 @@
 
 .admin-create-header p {
   margin: 0 0 9px;
-  color: #74847a;
+  color: #59685f;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.5px;
@@ -37,7 +37,7 @@
 .admin-create-header > span {
   display: block;
   margin-top: 9px;
-  color: #748078;
+  color: #59685f;
   font-size: 12px;
 }
 
@@ -45,16 +45,16 @@
   display: grid;
   gap: 16px;
   padding: 27px;
-  border: 1px solid #e2e8e2;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--paper);
   box-shadow: 0 14px 40px rgb(34 55 43 / 5%);
 }
 
 .admin-create-form label {
   display: grid;
   gap: 7px;
-  color: #536258;
+  color: #435449;
   font-size: 11px;
   font-weight: 700;
 }
@@ -63,16 +63,17 @@
   width: 100%;
   min-height: 41px;
   padding: 9px 11px;
-  border: 1px solid #dce4dd;
+  border: 1px solid #c7d1c8;
   border-radius: 5px;
   outline: none;
-  color: #20342c;
+  background: #f8f9f6;
+  color: var(--ink);
   font: inherit;
   font-size: 12px;
 }
 
 .admin-create-form input:focus {
-  border-color: #8da794;
+  border-color: #7b9683;
   box-shadow: 0 0 0 3px rgb(40 87 68 / 8%);
 }
 
@@ -85,9 +86,9 @@
 .admin-create-warning {
   margin: 0;
   padding: 11px 13px;
-  border-left: 3px solid #d2b178;
-  background: #fbf7ed;
-  color: #75643f;
+  border-left: 3px solid #b99a61;
+  background: #eee5d2;
+  color: #634e25;
   font-size: 10px;
   line-height: 1.55;
 }
@@ -99,15 +100,15 @@
 }
 
 .admin-create-message.is-error {
-  border: 1px solid #f0d7d2;
-  background: #fff3f0;
-  color: #8d4036;
+  border: 1px solid #dfbeb7;
+  background: #f1dfdb;
+  color: #843c33;
 }
 
 .admin-create-message.is-success {
-  border: 1px solid #d8e8da;
-  background: #eff6ef;
-  color: #315b47;
+  border: 1px solid #c2d4c3;
+  background: #dce8dc;
+  color: #2c543c;
 }
 
 .admin-create-actions {
@@ -143,9 +144,9 @@
 }
 
 .admin-create-cancel {
-  border: 1px solid #dce4dd;
-  background: #fff;
-  color: #56665c;
+  border: 1px solid #c7d1c8;
+  background: var(--paper);
+  color: #435449;
 }
 
 @media (max-width: 560px) {

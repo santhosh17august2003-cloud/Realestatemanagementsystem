@@ -1,4 +1,5 @@
 from io import BytesIO
+from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
 from django.conf import settings
@@ -7,6 +8,7 @@ from django.db.models import Prefetch, Q
 from django.db import transaction
 from django.core.mail import send_mail
 from django.http import FileResponse
+from django.shortcuts import get_object_or_404
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
@@ -16,8 +18,20 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Booking, Favorite, Notification, Property, PropertyMedia
+from .models import (
+    AuditLog,
+    Booking,
+    Commission,
+    Favorite,
+    Notification,
+    Property,
+    PropertyMedia,
+    PropertyStatusHistory,
+    PropertyTransaction,
+    SellerCommissionBond,
+)
 from .permissions import IsAdmin, IsBuyer, IsSeller, has_role
+from .sale_workflow import ADMIN_RECORDED_SALE_MESSAGE, mark_property_sold
 from .serializers import (
     BookingSerializer,
     AdminRegistrationSerializer,
@@ -31,7 +45,7 @@ from .serializers import (
 )
 
 
-def notify_admins(message, *, booking=None, prop=None):
+def notify_admins(message, *, booking=None, prop=None, event_type='general', related_url=''):
     admin_users = get_user_model().objects.filter(Q(is_staff=True) | Q(is_superuser=True))
     Notification.objects.bulk_create([
         Notification(
@@ -39,6 +53,8 @@ def notify_admins(message, *, booking=None, prop=None):
             booking=booking,
             property=prop,
             message=message,
+            event_type=event_type,
+            related_url=related_url,
         )
         for admin in admin_users
     ])
@@ -61,7 +77,7 @@ class MeView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        return Response(UserSerializer(request.user).data)
+        return Response(UserSerializer(request.user, context={'request': request}).data)
 
 
 class AdminRegistrationView(generics.CreateAPIView):
@@ -147,45 +163,177 @@ class PasswordResetConfirmView(APIView):
 class PropertyViewSet(viewsets.ModelViewSet):
     serializer_class = PropertySerializer
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context['include_seller_contact'] = self.action == 'retrieve'
+        return context
+
     def get_queryset(self):
         user = self.request.user
         queryset = Property.objects.select_related('seller').prefetch_related(
             property_media_prefetch(),
         )
         if has_role(user, 'admin'):
-            return queryset
-        if has_role(user, 'seller'):
-            return queryset.filter(seller=user)
-        return queryset.filter(
-            status__in=[Property.Status.APPROVED, Property.Status.SOLD],
-        )
+            queryset = queryset
+        elif has_role(user, 'seller'):
+            queryset = queryset.filter(seller=user)
+        else:
+            queryset = queryset.filter(
+                status__in=[Property.Status.APPROVED, Property.Status.SOLD, Property.Status.RENTED],
+            )
+        return self._apply_filters(queryset)
+
+    def _apply_filters(self, queryset):
+        params = self.request.query_params
+        filters = {
+            'listing_type': (Property.ListingType.choices, 'listing_type'),
+            'property_type': (Property.PropertyType.choices, 'property_type'),
+            'furnishing': (Property.Furnishing.choices, 'furnishing'),
+        }
+        for parameter, (choices, field) in filters.items():
+            value = params.get(parameter)
+            if value:
+                allowed = {choice[0] for choice in choices}
+                if value not in allowed:
+                    raise ValidationError({parameter: 'Choose a valid filter value.'})
+                queryset = queryset.filter(**{field: value})
+        for parameter, field in (
+            ('city', 'city__icontains'),
+            ('locality', 'locality__icontains'),
+            ('pincode', 'pincode'),
+        ):
+            value = params.get(parameter, '').strip()
+            if value:
+                queryset = queryset.filter(**{field: value})
+        query = params.get('q', '').strip()
+        if query:
+            queryset = queryset.filter(
+                Q(title__icontains=query)
+                | Q(description__icontains=query)
+                | Q(address__icontains=query)
+                | Q(city__icontains=query)
+                | Q(locality__icontains=query)
+                | Q(property_code__icontains=query)
+            )
+        status_filter = params.get('status')
+        if status_filter:
+            if status_filter not in {choice[0] for choice in Property.Status.choices}:
+                raise ValidationError({'status': 'Choose a valid property status.'})
+            queryset = queryset.filter(status=status_filter)
+        for parameter, operator in (('min_price', 'gte'), ('max_price', 'lte'),
+                                    ('min_area', 'gte'), ('max_area', 'lte')):
+            value = params.get(parameter)
+            if value in (None, ''):
+                continue
+            try:
+                number = Decimal(value)
+            except (InvalidOperation, TypeError):
+                raise ValidationError({parameter: 'Enter a valid number.'})
+            if number < 0:
+                raise ValidationError({parameter: 'Value cannot be negative.'})
+            field = 'price' if 'price' in parameter else 'area'
+            queryset = queryset.filter(**{f'{field}__{operator}': number})
+        bedrooms = params.get('bedrooms')
+        if bedrooms:
+            try:
+                bedroom_count = int(bedrooms)
+            except ValueError:
+                raise ValidationError({'bedrooms': 'Enter a valid bedroom count.'})
+            if bedroom_count < 0:
+                raise ValidationError({'bedrooms': 'Bedroom count cannot be negative.'})
+            queryset = queryset.filter(bedrooms__gte=bedroom_count) if bedroom_count >= 4 else queryset.filter(
+                bedrooms=bedroom_count,
+            )
+        if params.get('featured') == 'true':
+            queryset = queryset.filter(is_featured=True, featured_until__gt=timezone.now())
+        return queryset.order_by('-is_featured', '-created_at')
 
     def get_permissions(self):
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
             return [permissions.IsAuthenticated()]
-        if self.action in ['mine', 'mark_sold']:
+        if self.action == 'mark_sold':
+            return [permissions.IsAuthenticated()]
+        if self.action in ['mine', 'mark_rented']:
             return [IsSeller()]
         return [permissions.AllowAny()]
 
     def perform_create(self, serializer):
         if not has_role(self.request.user, 'seller'):
             raise PermissionDenied('Only seller accounts can submit properties.')
-        prop = serializer.save(seller=self.request.user)
-        notify_admins(f'New property submitted for review: {prop.title}', prop=prop)
+        if not SellerCommissionBond.objects.filter(
+            seller=self.request.user,
+            status=SellerCommissionBond.Status.ACCEPTED,
+        ).exists():
+            raise ValidationError({
+                'commission_bond': 'Submit your signed commission bond and wait for administrator acceptance before listing a property.',
+            })
+        if (
+            settings.REQUIRE_VERIFIED_SELLER
+            and self.request.user.profile.verification_status != 'verified'
+        ):
+            raise ValidationError({
+                'seller_verification': 'Submit your seller verification documents and wait for admin approval before listing.',
+            })
+        listing_fee_paid = not settings.REQUIRE_LISTING_PAYMENT
+        prop = serializer.save(
+            seller=self.request.user,
+            listing_fee_paid=listing_fee_paid,
+        )
+        PropertyStatusHistory.objects.create(
+            property=prop,
+            status=prop.status,
+            changed_by=self.request.user,
+        )
+        AuditLog.objects.create(
+            actor=self.request.user,
+            action='property_submitted',
+            entity_type='property',
+            entity_id=prop.pk,
+            summary=f'Property {prop.property_code} submitted for review.',
+        )
+        notify_admins(
+            f'New property submitted for review: {prop.title}',
+            prop=prop,
+            event_type='property_submitted',
+            related_url=f'/admin/property-review/{prop.pk}',
+        )
 
     def perform_update(self, serializer):
         prop = self.get_object()
         if not has_role(self.request.user, 'seller') or prop.seller_id != self.request.user.id:
             raise PermissionDenied('You can only edit your own property.')
+        if (
+            settings.REQUIRE_VERIFIED_SELLER
+            and self.request.user.profile.verification_status != 'verified'
+        ):
+            raise ValidationError({
+                'seller_verification': 'A verified seller account is required to edit listings.',
+            })
         if prop.status == Property.Status.SOLD:
             raise ValidationError('Sold properties cannot be edited.')
         prop = serializer.save()
-        notify_admins(f'Updated property submitted for review: {prop.title}', prop=prop)
+        PropertyStatusHistory.objects.create(
+            property=prop,
+            status=prop.status,
+            changed_by=self.request.user,
+        )
+        AuditLog.objects.create(
+            actor=self.request.user,
+            action='property_updated',
+            entity_type='property',
+            entity_id=prop.pk,
+            summary=f'Property {prop.property_code} updated and returned to review.',
+        )
+        notify_admins(
+            f'Updated property submitted for review: {prop.title}',
+            prop=prop,
+            event_type='property_updated',
+        )
 
     def perform_destroy(self, instance):
         if not has_role(self.request.user, 'seller') or instance.seller_id != self.request.user.id:
             raise PermissionDenied('You can only remove your own property.')
-        if instance.status in [Property.Status.APPROVED, Property.Status.SOLD]:
+        if instance.status in [Property.Status.APPROVED, Property.Status.SOLD, Property.Status.ARCHIVED]:
             raise ValidationError('Approved or sold properties cannot be deleted.')
         instance.delete()
 
@@ -197,14 +345,163 @@ class PropertyViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(queryset, many=True).data)
 
     @action(detail=True, methods=['post'], url_path='mark-sold')
+    @transaction.atomic
     def mark_sold(self, request, pk=None):
         prop = self.get_object()
-        if prop.seller_id != request.user.id:
-            raise PermissionDenied('You can only mark your own property as sold.')
-        if prop.status != Property.Status.APPROVED:
-            raise ValidationError('Only approved properties can be marked as sold.')
-        prop.status = Property.Status.SOLD
+        if not has_role(request.user, 'admin') and (
+            not has_role(request.user, 'seller') or prop.seller_id != request.user.id
+        ):
+            raise PermissionDenied('Only the listing seller or an administrator can mark it sold.')
+        if not SellerCommissionBond.objects.filter(
+            seller=prop.seller,
+            status=SellerCommissionBond.Status.ACCEPTED,
+        ).exists():
+            raise ValidationError({'commission_bond': 'An accepted seller commission bond is required before recording a sale.'})
+        prop, commission = mark_property_sold(
+            prop,
+            request.user,
+            request.data.get('sale_amount'),
+        )
+        payment_message = (
+            f'Sale payment status for {prop.title}: buyer total INR {commission.amount_due + commission.seller_net_amount}; '
+            f'commission added is INR {commission.amount_due} ({commission.rate_percent}% of your agreed amount); '
+            f'your net proceeds are INR {commission.seller_net_amount}. Commission status: {commission.status}. '
+            'The administrator will update you when the seller payout is settled.'
+        )
+        Notification.objects.create(
+            recipient=prop.seller,
+            property=prop,
+            message=payment_message,
+            event_type='sale_commission_due',
+            related_url='/dashboard?tab=sales',
+        )
+        send_mail(
+            'Haven sale and commission status',
+            payment_message,
+            settings.DEFAULT_FROM_EMAIL,
+            [prop.seller.email] if prop.seller.email else [],
+            fail_silently=True,
+        )
+        notify_admins(
+            f'Sale recorded for {prop.property_code}. Commission due: INR {commission.amount_due} at {commission.rate_percent}%. Seller net proceeds: INR {commission.seller_net_amount}.',
+            prop=prop,
+            event_type='sale_commission_due',
+            related_url='/dashboard?tab=sales',
+        )
+        AuditLog.objects.create(
+            actor=request.user,
+            action='property_marked_sold',
+            entity_type='property',
+            entity_id=prop.pk,
+            summary=(
+                f'Property {prop.property_code} marked sold by {request.user.username}; '
+                f'{commission.rate_percent}% commission of {commission.amount_due} {commission.currency} recorded.'
+            ),
+        )
+        return Response(self.get_serializer(prop).data)
+
+    @action(detail=True, methods=['post'], url_path='cancel-sale')
+    @transaction.atomic
+    def cancel_sale(self, request, pk=None):
+        if not has_role(request.user, 'admin'):
+            raise PermissionDenied('Only an administrator can cancel a recorded sale.')
+        prop = Property.objects.select_for_update().get(pk=pk)
+        if prop.status != Property.Status.SOLD:
+            raise ValidationError({'status': 'Only sold listings have a recorded sale to cancel.'})
+        reason = str(request.data.get('reason', '')).strip()
+        if not reason:
+            raise ValidationError({'reason': 'Add a reason for cancelling the sale record.'})
+        sale = PropertyTransaction.objects.select_for_update().filter(
+            booking__property=prop,
+            status=PropertyTransaction.Status.COMPLETED,
+        ).order_by('-completed_at', '-created_at').first()
+        if not sale:
+            raise ValidationError({'sale': 'No completed sale record was found for this property.'})
+        commission = getattr(sale, 'commission', None)
+        if not commission:
+            raise ValidationError({'commission': 'The sale has no commission record to cancel.'})
+        if (
+            commission.status == Commission.Status.PAID
+            or commission.seller_payout_status == Commission.SellerPayoutStatus.PAID
+        ):
+            raise ValidationError({'commission': 'A commission or seller payout has already been settled; this sale cannot be cancelled here.'})
+        sale.status = PropertyTransaction.Status.CANCELLED
+        sale.notes = f'{sale.notes}\nSale record cancelled by admin: {reason}'.strip()
+        sale.updated_by = request.user
+        sale.save(update_fields=['status', 'notes', 'updated_by', 'updated_at'])
+        commission.status = Commission.Status.WAIVED
+        commission.seller_payout_status = Commission.SellerPayoutStatus.WAIVED
+        commission.save(update_fields=['status', 'seller_payout_status'])
+        if sale.booking_id:
+            booking = Booking.objects.select_for_update().get(pk=sale.booking_id)
+            booking.status = Booking.Status.CANCELLED
+            booking.reviewed_by = request.user
+            booking.reviewed_at = timezone.now()
+            booking.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
+        prop.status = Property.Status.ARCHIVED
         prop.save(update_fields=['status', 'updated_at'])
+        PropertyStatusHistory.objects.create(
+            property=prop,
+            status=prop.status,
+            reason=f'Sale record cancelled; listing archived. {reason}'[:500],
+            changed_by=request.user,
+        )
+        AuditLog.objects.create(
+            actor=request.user,
+            action='property_sale_cancelled',
+            entity_type='property',
+            entity_id=prop.pk,
+            summary=f'Sale record for {prop.property_code} cancelled: {reason}',
+        )
+        message = (
+            f'The Haven sale and commission record for "{prop.title}" was cancelled by an administrator. '
+            f'Reason: {reason}. The listing has been archived and is hidden from customers.'
+        )
+        Notification.objects.create(
+            recipient=prop.seller,
+            property=prop,
+            message=message,
+            event_type='sale_record_cancelled',
+            related_url='/dashboard?tab=sales',
+        )
+        if sale.booking_id and booking.message != ADMIN_RECORDED_SALE_MESSAGE:
+            Notification.objects.create(
+                recipient=booking.buyer,
+                booking=booking,
+                property=prop,
+                message=f'The buyer request and Haven sale for "{prop.title}" were cancelled by an administrator. Reason: {reason}',
+                event_type='sale_record_cancelled',
+                related_url='/dashboard',
+            )
+        send_mail(
+            'Haven sale record cancelled', message, settings.DEFAULT_FROM_EMAIL,
+            [prop.seller.email] if prop.seller.email else [], fail_silently=True,
+        )
+        return Response(self.get_serializer(prop).data)
+
+    @action(detail=True, methods=['post'], url_path='mark-rented')
+    def mark_rented(self, request, pk=None):
+        prop = self.get_object()
+        if prop.seller_id != request.user.id:
+            raise PermissionDenied('You can only manage your own property.')
+        if prop.listing_type != Property.ListingType.RENT:
+            raise ValidationError('Only rental listings can be marked rented.')
+        if prop.status != Property.Status.APPROVED:
+            raise ValidationError('Only approved rental listings can be marked rented.')
+        prop.status = Property.Status.RENTED
+        prop.save(update_fields=['status', 'updated_at'])
+        PropertyStatusHistory.objects.create(
+            property=prop,
+            status=prop.status,
+            changed_by=request.user,
+        )
+        AuditLog.objects.create(
+            actor=request.user,
+            action='property_marked_rented',
+            entity_type='property',
+            entity_id=prop.pk,
+            summary=f'Property {prop.property_code} marked rented by its seller.',
+        )
         return Response(self.get_serializer(prop).data)
 
 
@@ -222,6 +519,32 @@ class PropertyReviewView(APIView):
             raise ValidationError({'status': 'Choose approved or rejected.'})
         if prop.status != Property.Status.PENDING:
             raise ValidationError({'status': 'Only pending properties can be reviewed.'})
+        if (
+            decision == Property.Status.APPROVED
+            and not SellerCommissionBond.objects.filter(
+                seller=prop.seller,
+                status=SellerCommissionBond.Status.ACCEPTED,
+            ).exists()
+        ):
+            raise ValidationError({
+                'commission_bond': 'The seller must submit a signed commission bond and have it accepted before the listing can be approved.',
+            })
+        if (
+            decision == Property.Status.APPROVED
+            and settings.REQUIRE_VERIFIED_SELLER
+            and prop.seller.profile.verification_status != 'verified'
+        ):
+            raise ValidationError({
+                'status': 'The seller must be verified before the listing can be approved.',
+            })
+        if (
+            decision == Property.Status.APPROVED
+            and settings.REQUIRE_LISTING_PAYMENT
+            and not prop.listing_fee_paid
+        ):
+            raise ValidationError({
+                'status': 'The listing fee must be paid before this property can be approved.',
+            })
         prop.status = decision
         prop.rejection_reason = (
             str(request.data.get('reason', '')).strip()
@@ -229,11 +552,26 @@ class PropertyReviewView(APIView):
             else ''
         )
         prop.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+        PropertyStatusHistory.objects.create(
+            property=prop,
+            status=prop.status,
+            reason=prop.rejection_reason,
+            changed_by=request.user,
+        )
+        AuditLog.objects.create(
+            actor=request.user,
+            action=f'property_{decision}',
+            entity_type='property',
+            entity_id=prop.pk,
+            summary=f'Property {prop.property_code} was {decision}.',
+        )
         Notification.objects.create(
             recipient=prop.seller,
             property=prop,
             message=f'Your property "{prop.title}" was {decision}.'
             + (f' Reason: {prop.rejection_reason}' if prop.rejection_reason else ''),
+            event_type=f'property_{decision}',
+            related_url='/dashboard',
         )
         return Response(PropertySerializer(prop, context={'request': request}).data)
 
@@ -244,9 +582,13 @@ class FavoriteViewSet(viewsets.ModelViewSet):
     http_method_names = ['get', 'post', 'delete', 'head', 'options']
 
     def get_queryset(self):
+        collection = self.request.query_params.get('collection')
+        if collection and collection not in {choice[0] for choice in Favorite.Collection.choices}:
+            raise ValidationError({'collection': 'Choose a valid collection.'})
         return Favorite.objects.filter(
             buyer=self.request.user,
             property__status=Property.Status.APPROVED,
+            **({'collection': collection} if collection else {}),
         ).select_related('property', 'property__seller').prefetch_related(
             property_media_prefetch('property__media'),
         )
@@ -257,7 +599,9 @@ class FavoriteViewSet(viewsets.ModelViewSet):
             property=serializer.validated_data['property'],
         )
         if not created:
-            raise ValidationError({'property_id': 'This property is already in your watchlist.'})
+            raise ValidationError({
+                'property_id': 'This property is already saved. Remove it before changing its collection.',
+            })
 
 
 class BookingViewSet(viewsets.ModelViewSet):
@@ -272,7 +616,10 @@ class BookingViewSet(viewsets.ModelViewSet):
         if has_role(user, 'admin'):
             return queryset
         if has_role(user, 'seller'):
-            return queryset.filter(property__seller=user, status=Booking.Status.APPROVED)
+            return queryset.filter(
+                property__seller=user,
+                status=Booking.Status.APPROVED,
+            ).exclude(message=ADMIN_RECORDED_SALE_MESSAGE)
         if has_role(user, 'buyer'):
             return queryset.filter(buyer=user)
         return queryset.none()
@@ -282,12 +629,35 @@ class BookingViewSet(viewsets.ModelViewSet):
             return [IsBuyer()]
         return [permissions.IsAuthenticated()]
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        booking = serializer.save(buyer=self.request.user)
+        property_id = serializer.validated_data['property'].pk
+        prop = Property.objects.select_for_update().get(
+            pk=property_id,
+            status=Property.Status.APPROVED,
+        )
+        if Booking.objects.filter(
+            buyer=self.request.user,
+            property=prop,
+            status__in=[Booking.Status.PENDING, Booking.Status.APPROVED],
+        ).exists():
+            raise ValidationError({
+                'property_id': 'You already have an active request for this property.',
+            })
+        booking = serializer.save(buyer=self.request.user, property=prop)
+        AuditLog.objects.create(
+            actor=self.request.user,
+            action='booking_submitted',
+            entity_type='booking',
+            entity_id=booking.pk,
+            summary=f'Buyer submitted a request for property {prop.property_code}.',
+        )
         notify_admins(
             f'New booking request for {booking.property.title}.',
             booking=booking,
             prop=booking.property,
+            event_type='booking_submitted',
+            related_url='/dashboard',
         )
 
 
@@ -311,11 +681,24 @@ class BookingReviewView(APIView):
         booking.reviewed_by = request.user
         booking.reviewed_at = timezone.now()
         booking.save(update_fields=['status', 'reviewed_by', 'reviewed_at'])
+        if decision == Booking.Status.APPROVED:
+            PropertyTransaction.objects.get_or_create(
+                booking=booking,
+            )
+        AuditLog.objects.create(
+            actor=request.user,
+            action=f'booking_{decision}',
+            entity_type='booking',
+            entity_id=booking.pk,
+            summary=f'Booking request {booking.pk} was {decision}.',
+        )
         Notification.objects.create(
             recipient=booking.buyer,
             booking=booking,
             property=booking.property,
             message=f'Your request for "{booking.property.title}" was {decision}.',
+            event_type=f'booking_{decision}',
+            related_url='/dashboard',
         )
         if decision == Booking.Status.APPROVED:
             Notification.objects.create(
@@ -323,6 +706,8 @@ class BookingReviewView(APIView):
                 booking=booking,
                 property=booking.property,
                 message=f'A booking for "{booking.property.title}" was approved.',
+                event_type='booking_approved',
+                related_url='/dashboard',
             )
         return Response(BookingSerializer(booking, context={'request': request}).data)
 
